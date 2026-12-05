@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astra Surveyor — Chart the Veyra Reach</title>
+<style>
+  :root {
+    --panel: rgba(8, 14, 30, 0.78);
+    --panel-border: rgba(127, 212, 255, 0.35);
+    --text: #dfe6ff;
+    --muted: #8fa3c8;
+    --accent: #7fd4ff;
+    --good: #8fe3a8;
+    --warn: #ffb454;
+    --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hidden { display: none !important; }
+
+  /* Top resource bar */
+  #hud-top {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 18px; align-items: center;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 10px; padding: 8px 16px; backdrop-filter: blur(4px);
+    font-size: 14px; white-space: nowrap; z-index: 5;
+  }
+  #hud-top .stat b { color: #fff; font-variant-numeric: tabular-nums; }
+  #hud-top .label { color: var(--muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; margin-right: 4px; }
+  .bar { display: inline-block; width: 90px; height: 8px; background: rgba(255,255,255,0.12); border-radius: 4px; vertical-align: middle; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.2s; }
+  .bar > i.low { background: var(--bad); }
+  #hud-time.low { color: var(--bad); font-weight: 700; }
+
+  /* Objective line under the top bar */
+  #hud-objective {
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; color: var(--muted); z-index: 5; text-shadow: 0 1px 4px #000;
+  }
+
+  /* Captain's log, right side */
+  #log-panel {
+    position: fixed; top: 88px; right: 12px; width: 320px; max-height: 46vh;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 10px; padding: 10px 12px; overflow: hidden; z-index: 5;
+    backdrop-filter: blur(4px);
+  }
+  #log-panel h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; color: var(--accent); text-transform: uppercase; }
+  #log-list { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.45; }
+  #log-list li { padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.07); }
+  #log-list li:first-child { border-top: 0; }
+  .log-time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+  /* Bottom hints */
+  #hud-bottom {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--panel-border); border-radius: 8px; padding: 6px 14px; z-index: 5;
+    white-space: nowrap;
+  }
+  #hud-bottom b { color: var(--text); }
+
+  #mute-button {
+    position: fixed; bottom: 12px; right: 12px; z-index: 6;
+    background: var(--panel); color: var(--text); border: 1px solid var(--panel-border);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+  }
+  #mute-button:hover { border-color: var(--accent); }
+
+  /* Centre banner + toast */
+  #banner {
+    position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
+    padding: 10px 20px; font-size: 16px; z-index: 6; text-align: center;
+    box-shadow: 0 0 24px rgba(127, 212, 255, 0.25);
+  }
+  #toast {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; z-index: 6;
+  }
+
+  /* Full-screen overlays */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex;
+    align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(5, 7, 15, 0.25) 0%, rgba(5, 7, 15, 0.78) 100%);
+  }
+  .card {
+    max-width: 620px; margin: 16px; padding: 32px 36px; text-align: center;
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px;
+    backdrop-filter: blur(6px);
+  }
+  .card h1 { margin: 0 0 4px; font-size: 42px; letter-spacing: 0.06em; color: #fff; }
+  .card h1 .star { color: var(--accent); }
+  .card .tagline { color: var(--accent); font-size: 15px; letter-spacing: 0.18em; text-transform: uppercase; margin: 0 0 18px; }
+  .card p { font-size: 15px; line-height: 1.6; color: var(--text); margin: 10px 0; }
+  .card p.muted { color: var(--muted); font-size: 13.5px; }
+  .card .controls { font-size: 14px; line-height: 1.9; margin: 16px 0; }
+  .card .controls b { color: #fff; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; padding: 1px 7px; font-weight: 600; }
+  .big-button {
+    margin-top: 14px; padding: 12px 34px; font-size: 17px; font-weight: 700; letter-spacing: 0.04em;
+    color: #04101f; background: var(--accent); border: 0; border-radius: 10px; cursor: pointer;
+  }
+  .big-button:hover { background: #a5e2ff; }
+  .ghost-button {
+    margin-top: 14px; margin-left: 10px; padding: 12px 22px; font-size: 15px;
+    color: var(--text); background: transparent; border: 1px solid var(--panel-border);
+    border-radius: 10px; cursor: pointer;
+  }
+  .ghost-button:hover { border-color: var(--accent); }
+  #end-stats {
+    display: flex; gap: 22px; justify-content: center; margin: 18px 0 4px; flex-wrap: wrap;
+  }
+  #end-stats div { display: flex; flex-direction: column; }
+  #end-stats b { font-size: 26px; color: #fff; font-variant-numeric: tabular-nums; }
+  #end-stats span { font-size: 12px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (max-width: 760px) {
+    #log-panel { display: none; }
+    #hud-top { gap: 10px; font-size: 12px; padding: 6px 10px; }
+    .bar { width: 56px; }
+    .card h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Astra Surveyor: pilot a survey ship through the Veyra Reach, scan planets and anomalies, manage fuel and time"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud-top">
+  <span class="stat"><span class="label">Fuel</span><span class="bar"><i id="hud-fuel-bar"></i></span> <b id="hud-fuel">100%</b></span>
+  <span class="stat"><span class="label">Shield</span><span class="bar"><i id="hud-shield-bar"></i></span> <b id="hud-shield">100%</b></span>
+  <span class="stat"><span class="label">Data</span> <b id="hud-data">0</b></span>
+  <span class="stat"><span class="label">Credits</span> <b id="hud-credits">0</b></span>
+  <span class="stat"><span class="label">Time</span> <b id="hud-time">10:00</b></span>
+  <span class="stat"><span class="label">Surveyed</span> <b id="hud-surveyed">0 / 11</b></span>
+</div>
+<div id="hud-objective">Survey 11 sites to complete the mission</div>
+
+<div id="log-panel">
+  <h2>Captain's Log</h2>
+  <ul id="log-list"></ul>
+</div>
+
+<div id="hud-bottom"><b>WASD / arrows</b> thrust &nbsp;·&nbsp; <b>Click</b> set autopilot &nbsp;·&nbsp; <b>Space</b> brake &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; dock at <b>Meridian Gate</b> to refuel</div>
+<button id="mute-button" type="button">🔊 Sound on</button>
+
+<div id="banner" class="hidden"><span id="banner-text"></span></div>
+<div id="toast" class="hidden"></div>
+
+<div id="screen-title" class="overlay">
+  <div class="card">
+    <h1>ASTRA <span class="star">✦</span> SURVEYOR</h1>
+    <p class="tagline">Chart the Veyra Reach</p>
+    <p>One ship. Eight worlds. Three mysteries. Ten minutes of fuel and nerve.
+       Fly out from Meridian Gate, scan every planet and anomaly in the Reach,
+       and bring the chart home before the mission clock runs out.</p>
+    <p class="muted">Fuel burns when you thrust. Hazards chew your shield. The station
+       refuels you and buys your samples — but every detour costs time.</p>
+    <div class="controls">
+      <b>W A S D</b> / <b>← ↑ ↓ →</b> thrust &nbsp; <b>Click</b> autopilot &nbsp; <b>Space</b> brake<br>
+      Fly close to a world to scan it &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; <b>M</b> mute
+    </div>
+    <button id="start-button" class="big-button" type="button">Launch Survey</button>
+    <p class="muted">A complete game in one file set — no network, no downloads, just space.</p>
+  </div>
+</div>
+
+<div id="screen-end" class="overlay hidden">
+  <div class="card">
+    <h1 id="end-title">MISSION COMPLETE</h1>
+    <p id="end-body"></p>
+    <div id="end-stats"></div>
+    <button id="restart-button" class="big-button" type="button">Fly Again</button>
+    <button id="title-button" class="ghost-button" type="button">Title Screen</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
