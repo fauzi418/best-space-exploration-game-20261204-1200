@@ -4,10 +4,11 @@
 [![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/fauzi418/best-space-exploration-game-20261204-1200/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 [![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/fauzi418/best-space-exploration-game-20261204-1200/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
-One ship. Eight worlds. Three mysteries. Ten minutes of fuel and nerve.
+One ship. Eight planets. Ceres, Pluto and Halley's Comet. Ten minutes of fuel and nerve.
 **Astra Surveyor** is a complete 2D space exploration game that plays
 offline in a desktop browser from static files: pilot a survey ship out
-from Meridian Gate, chart every planet and anomaly in the Veyra Reach,
+from Gateway Station, chart our whole Solar System — Mercury to Neptune, drawn the way NASA
+photographs it (every surface painted in canvas, no NASA imagery used),
 and bring the chart home before the mission clock runs out.
 
 Fuel burns when you thrust, hazards chew your shield, and every detour
@@ -25,7 +26,7 @@ Then open http://localhost:8080 — no network, no build step, no install.
 
 - **WASD / arrow keys** thrust, **Space** brake, **click** to set an
   autopilot destination, **mouse wheel** to zoom, **M** to mute.
-- Fly close to a planet or anomaly and the scanner surveys it
+- Fly close to a planet or site and the scanner surveys it
   automatically; each discovery is logged with its own story.
 - Survey all 11 sites to complete the mission. Time left becomes bonus
   data. Running out of fuel, shield, or time ends the run.

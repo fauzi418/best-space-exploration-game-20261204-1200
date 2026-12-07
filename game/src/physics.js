@@ -16,6 +16,7 @@ export function createShip(world) {
     navTarget: null, // {x, y} set by a mouse click, cleared on arrival
     thrusting: false,
     thrustDir: 0,
+    trail: [], // recent positions: the exhaust ribbon the renderer draws
   };
 }
 
@@ -37,8 +38,10 @@ function applyGravity(ship, world, dt) {
   }
 }
 
-export function updateShip(ship, input, world, dt, onBump) {
+export function updateShip(ship, input, world, dt, onBump, effects = {}) {
   const cfg = CONFIG.ship;
+  const thrustMul = effects.thrustMul || 1;
+  const fuelMul = effects.fuelMul || 1;
   ship.thrusting = false;
 
   let ax = 0;
@@ -70,9 +73,9 @@ export function updateShip(ship, input, world, dt, onBump) {
     const nx = ax / Math.max(mag, 1);
     const ny = ay / Math.max(mag, 1);
     const power = Math.min(mag, 1);
-    ship.vx += nx * cfg.thrust * power * dt;
-    ship.vy += ny * cfg.thrust * power * dt;
-    ship.fuel = Math.max(0, ship.fuel - cfg.thrustFuelPerSecond * power * dt);
+    ship.vx += nx * cfg.thrust * thrustMul * power * dt;
+    ship.vy += ny * cfg.thrust * thrustMul * power * dt;
+    ship.fuel = Math.max(0, ship.fuel - cfg.thrustFuelPerSecond * fuelMul * power * dt);
     ship.thrusting = true;
     ship.thrustDir = Math.atan2(ny, nx);
   }
@@ -96,13 +99,22 @@ export function updateShip(ship, input, world, dt, onBump) {
   ship.vy *= drag;
 
   const speed = Math.hypot(ship.vx, ship.vy);
-  if (speed > cfg.maxSpeed) {
-    ship.vx = (ship.vx / speed) * cfg.maxSpeed;
-    ship.vy = (ship.vy / speed) * cfg.maxSpeed;
+  const topSpeed = cfg.maxSpeed * (0.75 + thrustMul * 0.35);
+  if (speed > topSpeed) {
+    ship.vx = (ship.vx / speed) * topSpeed;
+    ship.vy = (ship.vy / speed) * topSpeed;
   }
 
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
+
+  // Exhaust ribbon: sample the path while moving, fade it when still.
+  if (speed > 30) {
+    ship.trail.push({ x: ship.x, y: ship.y });
+    if (ship.trail.length > 26) ship.trail.shift();
+  } else if (ship.trail.length > 0) {
+    ship.trail.shift();
+  }
 
   // Face the direction of travel; idle keeps the last heading.
   if (speed > 12) ship.angle = Math.atan2(ship.vy, ship.vx);

@@ -7,10 +7,12 @@ import { createRenderer } from './render.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { pickSeed } from './random.js';
+import { createUpgrades, upgradeEffects, buyUpgrade, upgradePanelRows } from './upgrades.js';
+import { createEventDirector, updateEvents } from './events.js';
 
 const params = new URLSearchParams(window.location.search);
 const seed = pickSeed(params.get('seed'));
-const shot = params.get('shot'); // start | play | end — screenshot presets
+const shot = params.get('shot'); // cover | play | map | end — screenshot presets
 
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
@@ -42,6 +44,11 @@ const state = {
   endStats: null,
   warnedLowFuel: false,
   warnedLowTime: false,
+  upgrades: createUpgrades(),
+  director: createEventDirector(),
+  docked: false,
+  elapsed: 0, // mission seconds flown, drives the event director
+  oreTimer: 0, // meteor-shower sample spawner
 };
 
 // ---- DOM: HUD, log, overlays (all in index.html) ----
@@ -49,9 +56,13 @@ const $ = (id) => document.getElementById(id);
 const hud = {
   fuel: $('hud-fuel'), fuelBar: $('hud-fuel-bar'),
   shield: $('hud-shield'), shieldBar: $('hud-shield-bar'),
-  data: $('hud-data'), credits: $('hud-credits'),
+  data: $('hud-data'), credits: $('hud-credits'), samples: $('hud-samples'),
   time: $('hud-time'), surveyed: $('hud-surveyed'),
   objective: $('hud-objective'), log: $('log-list'),
+  manifest: $('manifest-list'),
+  discovery: $('discovery'), discoveryName: $('discovery-name'),
+  discoveryDetail: $('discovery-detail'), discoveryReward: $('discovery-reward'),
+  upgradePanel: $('upgrade-panel'), upgradeRows: $('upgrade-rows'),
   banner: $('banner'), bannerText: $('banner-text'),
   title: $('screen-title'), end: $('screen-end'),
   endTitle: $('end-title'), endBody: $('end-body'), endStats: $('end-stats'),
@@ -59,6 +70,7 @@ const hud = {
 };
 let bannerTimer = 0;
 let toastTimer = 0;
+let discoveryTimer = 0;
 
 function showBanner(text, seconds = 3.2) {
   hud.bannerText.textContent = text;
@@ -69,6 +81,14 @@ function showToast(text, seconds = 2.6) {
   hud.toast.textContent = text;
   hud.toast.classList.remove('hidden');
   toastTimer = seconds;
+}
+// A discovery lands: name, what it is, what it paid — centre screen.
+function showDiscovery(name, detail, reward) {
+  hud.discoveryName.textContent = name;
+  hud.discoveryDetail.textContent = detail;
+  hud.discoveryReward.textContent = reward;
+  hud.discovery.classList.remove('hidden');
+  discoveryTimer = 3.4;
 }
 function missionClock() {
   const t = Math.max(0, Math.ceil(state.timeLeft));
@@ -89,13 +109,15 @@ function escapeHtml(s) {
 }
 
 function updateHud() {
+  const effects = upgradeEffects(state.upgrades);
   hud.fuel.textContent = `${Math.round(ship.fuel)}%`;
   hud.fuelBar.style.width = `${ship.fuel}%`;
   hud.fuelBar.classList.toggle('low', ship.fuel < 25);
-  hud.shield.textContent = `${Math.round(ship.shield)}%`;
-  hud.shieldBar.style.width = `${ship.shield}%`;
+  hud.shield.textContent = `${Math.round(ship.shield)}`;
+  hud.shieldBar.style.width = `${Math.min(100, (ship.shield / effects.shieldCapacity) * 100)}%`;
   hud.shieldBar.classList.toggle('low', ship.shield < 35);
   hud.data.textContent = String(state.data);
+  hud.samples.textContent = String(state.samples);
   hud.credits.textContent = String(state.credits);
   hud.time.textContent = missionClock();
   hud.time.classList.toggle('low', state.timeLeft < 60);
@@ -103,8 +125,23 @@ function updateHud() {
   const total = totalTargets(world);
   hud.surveyed.textContent = `${done} / ${total}`;
   hud.objective.textContent = done >= total
-    ? 'Survey complete — return to Meridian Gate!'
+    ? 'Survey complete — return to Gateway Station!'
     : `Survey ${total - done} more site${total - done === 1 ? '' : 's'} to complete the mission`;
+  updateManifest();
+}
+
+// The manifest: every site in the Solar System, its colour, live distance,
+// and a green tick once charted. The mission at a glance.
+function updateManifest() {
+  hud.manifest.innerHTML = surveyTargets(world).map((t) => {
+    const pos = t.orbitRadius !== undefined
+      ? planetPosition(t, world.time)
+      : { x: t.x, y: t.y };
+    const dist = Math.round(Math.hypot(ship.x - pos.x, ship.y - pos.y) / 10);
+    const color = t.color || '#ffd66a';
+    const mark = t.surveyed ? '✓' : (t.hazard ? '⚠' : '○');
+    return `<li class="${t.surveyed ? 'done' : ''}"><span><span class="dot" style="background:${color}"></span>${mark} ${escapeHtml(t.name)}</span><span class="dist">${t.surveyed ? 'charted' : dist + ' km'}</span></li>`;
+  }).join('');
 }
 
 // ---- Particles: thrust sparks and discovery bursts ----
@@ -142,7 +179,7 @@ function updateParticles(dt) {
 // ---- Scanning: hold E (or hold near a body) to survey it ----
 function nearestUnsurveyedInRange() {
   let best = null;
-  let bestDist = CONFIG.scan.range;
+  let bestDist = CONFIG.scan.range * upgradeEffects(state.upgrades).scanRangeMul;
   for (const target of surveyTargets(world)) {
     if (target.surveyed) continue;
     const pos = target.orbitRadius !== undefined
@@ -161,6 +198,7 @@ function startScan(found) {
   state.scan.active = true;
   state.scan.target = found.target;
   state.scan.elapsed = 0;
+  state.scan.duration = CONFIG.scan.holdSeconds * upgradeEffects(state.upgrades).scanSpeedMul;
   state.scan.x = found.pos.x;
   state.scan.y = found.pos.y;
 }
@@ -174,18 +212,23 @@ function finishScan() {
   state.data += points + hazardBonus;
   state.samples += 1;
   ship.fuel = Math.max(0, ship.fuel - CONFIG.ship.scanFuelCost);
-  burst(state.scan.x, state.scan.y, '#7fd4ff', 26, 160);
+  burst(state.scan.x, state.scan.y, '#7fd4ff', 46, 220);
+  burst(state.scan.x, state.scan.y, '#ffd66a', 22, 130);
   audio.scanDone();
   logEntry(`Surveyed ${target.name} — ${target.blurb}`);
-  showToast(`✦ ${target.name} surveyed  +${points + hazardBonus} data`);
+  showDiscovery(
+    target.name,
+    `${target.type}${target.hazard ? ' · ' + target.hazard + ' hazard braved' : ''} — ${target.blurb}`,
+    `+${points + hazardBonus} data · +1 sample`,
+  );
   const done = surveyedCount(world);
   const total = totalTargets(world);
   if (done >= total) {
     const timeBonus = Math.round(state.timeLeft) * CONFIG.scoring.timeBonusPerSecond;
     state.data += timeBonus;
-    endMission(true, `Every site in the Veyra Reach is charted. Time bonus +${timeBonus} data.`);
+    endMission(true, `Every site in the Solar System is charted. Time bonus +${timeBonus} data.`);
   } else if (done === Math.ceil(total / 2)) {
-    showBanner(`Half the Reach charted — ${done} of ${total} sites surveyed.`);
+    showBanner(`Half the Solar System charted — ${done} of ${total} sites surveyed.`);
   }
   state.scan.active = false;
   state.scan.target = null;
@@ -215,31 +258,57 @@ function updateScan(dt) {
   }
 }
 
-// ---- Station: refuel and sell samples ----
+// ---- Station: refuel, sell samples, buy upgrades ----
 function updateStation(dt) {
   const d = Math.hypot(ship.x - world.station.x, ship.y - world.station.y);
   const docked = d < CONFIG.station.dockRange;
+  state.docked = docked;
+  hud.upgradePanel.classList.toggle('hidden', !docked || state.screen !== 'playing');
   if (!docked) return false;
+  hud.upgradeRows.innerHTML = upgradePanelRows(state.upgrades, state.credits)
+    .map((row) => `<div class="row${row.afford ? ' afford' : ''}"><b>${row.key}</b>${escapeHtml(row.text)}</div>`)
+    .join('');
+  const effects = upgradeEffects(state.upgrades);
   let changed = false;
   if (ship.fuel < CONFIG.ship.fuelCapacity) {
     ship.fuel = Math.min(CONFIG.ship.fuelCapacity, ship.fuel + CONFIG.station.refuelPerSecond * dt);
     changed = true;
     if (Math.random() < dt * 2) audio.refuel();
   }
-  if (ship.shield < CONFIG.ship.shieldCapacity) {
-    ship.shield = Math.min(CONFIG.ship.shieldCapacity, ship.shield + CONFIG.ship.shieldRegenPerSecond * 4 * dt);
+  if (ship.shield < effects.shieldCapacity) {
+    ship.shield = Math.min(effects.shieldCapacity, ship.shield + CONFIG.ship.shieldRegenPerSecond * 4 * effects.shieldRegenMul * dt);
     changed = true;
   }
   if (state.samples > 0) {
     const earned = state.samples * CONFIG.scoring.sampleValue;
     state.credits += earned;
-    logEntry(`Sold ${state.samples} sample${state.samples === 1 ? '' : 's'} at Meridian Gate (+${earned} credits).`);
-    showToast(`Sold samples  +${earned} credits`);
+    logEntry(`Sold ${state.samples} sample${state.samples === 1 ? '' : 's'} at Gateway Station (+${earned} credits).`);
+    showToast(`Sold samples  +${earned} credits — press 1 · 2 · 3 to upgrade`);
     state.samples = 0;
     changed = true;
   }
   return changed;
 }
+
+// Keys 1/2/3 while docked buy the next upgrade tier.
+window.addEventListener('keydown', (event) => {
+  if (state.screen !== 'playing' || !state.docked) return;
+  const ids = { Digit1: 'engine', Digit2: 'shield', Digit3: 'scanner' };
+  const id = ids[event.code];
+  if (!id) return;
+  const bought = buyUpgrade(state.upgrades, id, state.credits);
+  if (bought) {
+    state.credits -= bought.cost;
+    logEntry(bought.text);
+    showToast(`⚙ ${bought.text}`);
+    audio.complete();
+    burst(ship.x, ship.y, '#8fe3a8', 30, 150);
+  } else {
+    showToast('Not enough credits — sell more samples first.', 2);
+    audio.warning();
+  }
+  updateHud();
+});
 
 // ---- Hazards: lingering close to a hostile world drains the shield ----
 function updateHazards(dt) {
@@ -254,6 +323,53 @@ function updateHazards(dt) {
   }
   if (ship.shield <= 0) {
     endMission(false, 'Hull breached. The surveyor went dark among the rocks — rescue is on its way.');
+  }
+}
+
+// ---- Events: distress, flare, meteor shower ----
+function handleEvents(dt) {
+  const messages = updateEvents(state.director, ship, world, dt, state.elapsed);
+  for (const msg of messages) {
+    const event = msg.event;
+    if (msg.type === 'start') {
+      showBanner(event.banner, 4.5);
+      logEntry(event.log);
+      audio.warning();
+    } else if (msg.type === 'rescued') {
+      state.credits += event.rewardCredits;
+      state.data += event.rewardData;
+      burst(ship.x, ship.y, '#8fe3a8', 40, 180);
+      showDiscovery('Freighter Rescued', 'Her crew waves from the airlock as you tow her clear.', `+${event.rewardCredits} credits · +${event.rewardData} data`);
+      logEntry(`Rescued the freighter (+${event.rewardCredits} credits, +${event.rewardData} data).`);
+      audio.complete();
+    } else if (msg.type === 'flare-hit') {
+      ship.shield = Math.max(0, ship.shield - 34);
+      burst(ship.x, ship.y, '#ffb454', 36, 200);
+      showToast('☀ Flare strike! Shield -34', 3.5);
+      logEntry('Caught in the open by the flare. Shield scorched.');
+      audio.bump();
+      if (ship.shield <= 0) endMission(false, 'The flare took the surveyor. The Sun keeps its secrets.');
+    } else if (msg.type === 'flare-sheltered') {
+      showToast('☀ Flare passed — shelter held.', 3);
+      logEntry('Rode out the flare in shadow. Not a scratch.');
+      audio.scanDone();
+    } else if (msg.type === 'expired' && event.kind === 'distress') {
+      showToast('The distress beacon went silent…', 3.5);
+      logEntry('The beacon faded before we reached it.');
+    }
+  }
+  // Meteor shower: ore samples drift to a ship flying the belt.
+  const active = state.director.active;
+  if (active && active.kind === 'shower') {
+    state.oreTimer -= dt;
+    const inBelt = Math.hypot(ship.x, ship.y) > 1580 && Math.hypot(ship.x, ship.y) < 2020;
+    if (inBelt && state.oreTimer <= 0) {
+      state.oreTimer = 4;
+      state.samples += 1;
+      burst(ship.x, ship.y, '#ffd66a', 14, 110);
+      showToast('✦ Scooped a rich ore sample (+1)', 2.2);
+      audio.scanTick();
+    }
   }
 }
 
@@ -277,7 +393,7 @@ function endMission(won, reason) {
   hud.end.classList.remove('hidden');
   if (won) audio.complete();
   else audio.warning();
-  logEntry(won ? 'Mission complete. The Reach is charted.' : 'Mission over. ' + reason);
+  logEntry(won ? 'Mission complete. The Solar System is charted.' : 'Mission over. ' + reason);
 }
 
 // ---- Flow ----
@@ -290,11 +406,17 @@ function startGame() {
   state.data = 0;
   state.credits = 0;
   state.samples = 0;
+  state.upgrades = createUpgrades();
+  state.director = createEventDirector();
+  state.elapsed = 0;
+  state.docked = false;
+  hud.discovery.classList.add('hidden');
+  hud.upgradePanel.classList.add('hidden');
   state.log = [];
   hud.log.innerHTML = '';
-  logEntry('Surveyor launched from Meridian Gate. Chart the Veyra Reach.');
+  logEntry('Surveyor launched from Gateway Station. Chart the Solar System.');
   logEntry('Fly close to a world and hold still — the scanner does the rest.');
-  showBanner('Survey all 11 sites before the clock runs out. Dock at Meridian Gate to refuel.');
+  showBanner('Survey all 11 sites before the clock runs out. Dock at Gateway Station to refuel.');
 }
 
 function resetToTitle() {
@@ -312,37 +434,82 @@ function applyShotPreset() {
     camera.x = 500;
     camera.y = 300;
     camera.zoom = 0.24;
-  } else if (shot === 'play') {
+  } else if (shot === 'cover' || shot === 'play') {
     startGame();
-    // A mid-mission moment: three sites already charted, ship scanning a
-    // fourth, fuel half spent, log full of finds.
-    const order = [world.planets[1], world.planets[0], world.anomalies[0]];
-    for (const t of order) {
+    hud.banner.classList.add('hidden');
+    bannerTimer = 0;
+    // A mid-mission moment: sites charted, ship thrusting in to scan
+    // Saturn's rings, log full of finds, manifest ticking over.
+    const done = [world.planets[2], world.planets[0], world.planets[3], world.anomalies[0]];
+    for (const t of done) {
+      t.surveyed = true;
+      state.data += 100;
+    }
+    state.samples = 3;
+    state.credits = 125;
+    state.timeLeft = 391;
+    state.elapsed = 209;
+    state.director.nextAt = 1e9; // presets stay clean: no event banner
+    logEntry('Surveyed Earth — Blue oceans, green continents. Home never looked better.');
+    logEntry('Surveyed Ceres — Largest rock in the asteroid belt, bright salt spots shining.');
+    logEntry('Surveyed Mercury — Grey, cratered, baking beside the Sun. Heat shields held.');
+    logEntry('Surveyed Mars — Rust deserts and white polar caps. Olympus Mons confirmed.');
+    logEntry('Sold 2 samples at Gateway Station (+50 credits).');
+    const target = shot === 'cover' ? world.planets[5] : world.planets[4];
+    const pos = planetPosition(target, world.time);
+    const off = shot === 'cover' ? { x: 175, y: -115 } : { x: 128, y: -84 };
+    ship.x = pos.x + off.x;
+    ship.y = pos.y + off.y;
+    ship.vx = -150;
+    ship.vy = 95;
+    ship.angle = Math.atan2(ship.vy, ship.vx);
+    ship.thrusting = true;
+    ship.fuel = 63;
+    ship.shield = 88;
+    ship.trail = [];
+    for (let i = 24; i >= 1; i--) {
+      ship.trail.push({ x: ship.x - ship.vx * i * 0.045, y: ship.y - ship.vy * i * 0.045 });
+    }
+    camera.x = ship.x - 40;
+    camera.y = ship.y + 20;
+    camera.zoom = shot === 'cover' ? 0.72 : 0.95;
+    state.scan.active = true;
+    state.scan.target = target;
+    state.scan.elapsed = CONFIG.scan.holdSeconds * 0.58;
+    state.scan.duration = CONFIG.scan.holdSeconds;
+    state.scan.x = pos.x;
+    state.scan.y = pos.y;
+    burst(pos.x, pos.y, '#7fd4ff', 30, 170);
+    updateHud();
+  } else if (shot === 'map') {
+    startGame();
+    // The whole Solar System on one chart, half of it surveyed.
+    const done = [world.planets[0], world.planets[1], world.planets[2], world.planets[3], world.anomalies[0], world.anomalies[1]];
+    for (const t of done) {
       t.surveyed = true;
       state.data += 100;
     }
     state.samples = 2;
-    state.credits = 50;
-    state.timeLeft = 372;
-    logEntry('Surveyed Verdant — Endless teal seas. Biosigns flicker in the shallows.');
-    logEntry('Surveyed Cinder — Rivers of molten rock under a sulphur sky. Heat shields held.');
-    logEntry('Surveyed Derelict Kestrel — A lost survey ship, adrift for decades. Her logs are intact.');
-    const target = world.planets[2];
-    const pos = planetPosition(target, world.time);
-    ship.x = pos.x + 110;
-    ship.y = pos.y - 70;
-    ship.vx = -30;
-    ship.vy = 20;
-    ship.fuel = 54;
-    ship.shield = 82;
-    camera.zoom = 0.6;
-    state.scan.active = true;
-    state.scan.target = target;
-    state.scan.elapsed = 0;
-    state.scan.duration = CONFIG.scan.holdSeconds;
-    state.scan.x = pos.x;
-    state.scan.y = pos.y;
-    showBanner('Scanning Dustfall…');
+    state.credits = 200;
+    state.timeLeft = 298;
+    state.elapsed = 302;
+    state.director.nextAt = 1e9;
+    logEntry('Surveyed Pluto — A tan dwarf world with a bright heart of nitrogen ice.');
+    logEntry('Surveyed Mars — Rust deserts and white polar caps. Olympus Mons confirmed.');
+    logEntry('Installed Ion Engine Mk 1 — +25% thrust, sips fuel (-60 credits).');
+    state.upgrades.engine = 1;
+    ship.x = 1500;
+    ship.y = 900;
+    ship.vx = 180;
+    ship.vy = -60;
+    ship.angle = Math.atan2(ship.vy, ship.vx);
+    ship.thrusting = true;
+    ship.fuel = 47;
+    ship.shield = 76;
+    camera.x = 0;
+    camera.y = 0;
+    camera.zoom = 0.105;
+    showBanner('Half the Solar System charted — 6 of 11 sites surveyed.');
     updateHud();
   } else if (shot === 'end') {
     startGame();
@@ -350,8 +517,8 @@ function applyShotPreset() {
     state.data = 1480;
     state.credits = 275;
     state.timeLeft = 214;
-    logEntry('Surveyed Nyx — A world that never sees its sun. Quiet. Too quiet.');
-    endMission(true, 'Every site in the Veyra Reach is charted. Time bonus +428 data.');
+    logEntry('Surveyed Pluto — A tan dwarf world with a bright heart of nitrogen ice.');
+    endMission(true, 'Every site in the Solar System is charted. Time bonus +428 data.');
     updateHud();
   }
 }
@@ -374,6 +541,7 @@ function frame(now) {
     }
   } else if (state.screen === 'playing') {
     state.timeLeft -= dt;
+    state.elapsed += dt;
     updateWorld(world, dt);
     if (input.takeClick()) {
       // Click sets an autopilot destination (world coordinates).
@@ -386,16 +554,22 @@ function frame(now) {
       };
       audio.click();
     }
-    updateShip(ship, input, world, dt, () => audio.bump());
+    updateShip(ship, input, world, dt, () => audio.bump(), upgradeEffects(state.upgrades));
+    // Shield slowly knits itself back together in open space.
+    const effects = upgradeEffects(state.upgrades);
+    if (ship.shield < effects.shieldCapacity) {
+      ship.shield = Math.min(effects.shieldCapacity, ship.shield + CONFIG.ship.shieldRegenPerSecond * effects.shieldRegenMul * dt);
+    }
     updateScan(dt);
     updateStation(dt);
     updateHazards(dt);
+    handleEvents(dt);
     updateParticles(dt);
 
     // Warnings, once each.
     if (ship.fuel < 25 && !state.warnedLowFuel) {
       state.warnedLowFuel = true;
-      showToast('⚠ Fuel low — dock at Meridian Gate to refuel', 3.5);
+      showToast('⚠ Fuel low — dock at Gateway Station to refuel', 3.5);
       audio.warning();
     }
     if (state.timeLeft < 60 && !state.warnedLowTime) {
@@ -422,6 +596,10 @@ function frame(now) {
       toastTimer -= dt;
       if (toastTimer <= 0) hud.toast.classList.add('hidden');
     }
+    if (discoveryTimer > 0) {
+      discoveryTimer -= dt;
+      if (discoveryTimer <= 0) hud.discovery.classList.add('hidden');
+    }
     updateHud();
   } else {
     // complete / over: keep the world turning behind the panel.
@@ -433,7 +611,10 @@ function frame(now) {
     }
   }
 
-  renderer.render({ world, ship, camera, particles: state.particles, scan: state.scan, time: state.time });
+  renderer.render({
+    world, ship, camera, particles: state.particles, scan: state.scan,
+    time: state.time, event: state.director.active, docked: state.docked,
+  });
   requestAnimationFrame(frame);
 }
 

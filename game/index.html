@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Astra Surveyor — Chart the Veyra Reach</title>
+<title>Astra Surveyor — Chart Our Solar System</title>
 <style>
   :root {
-    --panel: rgba(8, 14, 30, 0.78);
-    --panel-border: rgba(127, 212, 255, 0.35);
-    --text: #dfe6ff;
-    --muted: #8fa3c8;
+    --panel: linear-gradient(165deg, rgba(18, 32, 58, 0.82), rgba(7, 12, 26, 0.78));
+    --panel-border: rgba(127, 212, 255, 0.38);
+    --panel-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --text: #eef3ff;
+    --muted: #9db1d4;
     --accent: #7fd4ff;
     --good: #8fe3a8;
     --warn: #ffb454;
@@ -21,148 +22,238 @@
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
   .hidden { display: none !important; }
 
-  /* Top resource bar */
+  /* Top resource bar: one glass pill, stats separated by hairlines */
   #hud-top {
     position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 18px; align-items: center;
+    display: flex; align-items: stretch;
     background: var(--panel); border: 1px solid var(--panel-border);
-    border-radius: 10px; padding: 8px 16px; backdrop-filter: blur(4px);
+    border-radius: 999px; padding: 7px 8px; backdrop-filter: blur(10px);
+    box-shadow: var(--panel-shadow);
     font-size: 14px; white-space: nowrap; z-index: 5;
   }
-  #hud-top .stat b { color: #fff; font-variant-numeric: tabular-nums; }
-  #hud-top .label { color: var(--muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; margin-right: 4px; }
-  .bar { display: inline-block; width: 90px; height: 8px; background: rgba(255,255,255,0.12); border-radius: 4px; vertical-align: middle; overflow: hidden; }
-  .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.2s; }
-  .bar > i.low { background: var(--bad); }
-  #hud-time.low { color: var(--bad); font-weight: 700; }
+  #hud-top .stat { display: flex; align-items: center; gap: 6px; padding: 2px 13px; }
+  #hud-top .stat + .stat { border-left: 1px solid rgba(255, 255, 255, 0.1); }
+  #hud-top .stat b { color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; }
+  #hud-top .label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+  .bar { display: inline-block; width: 74px; height: 7px; background: rgba(255,255,255,0.12); border-radius: 99px; vertical-align: middle; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5); }
+  .bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #3fa9e0, #a5e2ff); transition: width 0.2s; }
+  .bar > i.low { background: linear-gradient(90deg, #e04a4a, #ff9a7a); }
+  #hud-time.low { color: var(--bad); font-weight: 800; }
 
-  /* Objective line under the top bar */
+  /* Objective: quiet pill under the top bar */
   #hud-objective {
-    position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
-    font-size: 13px; color: var(--muted); z-index: 5; text-shadow: 0 1px 4px #000;
+    position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+    font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; color: #c9dcff;
+    background: rgba(7, 12, 26, 0.55); border: 1px solid rgba(127, 212, 255, 0.22);
+    border-radius: 999px; padding: 4px 14px; z-index: 5;
+    backdrop-filter: blur(8px); text-shadow: 0 1px 4px #000; white-space: nowrap;
   }
 
-  /* Captain's log, right side */
-  #log-panel {
-    position: fixed; top: 88px; right: 12px; width: 320px; max-height: 46vh;
+  /* Survey manifest, left: the mission at a glance */
+  #manifest-panel {
+    position: fixed; top: 96px; left: 14px; width: 226px;
     background: var(--panel); border: 1px solid var(--panel-border);
-    border-radius: 10px; padding: 10px 12px; overflow: hidden; z-index: 5;
-    backdrop-filter: blur(4px);
+    border-radius: 16px; padding: 12px 14px 9px; z-index: 5;
+    backdrop-filter: blur(10px); box-shadow: var(--panel-shadow);
   }
-  #log-panel h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; color: var(--accent); text-transform: uppercase; }
-  #log-list { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.45; }
-  #log-list li { padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.07); }
-  #log-list li:first-child { border-top: 0; }
-  .log-time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  #manifest-panel h2, #log-panel h2 {
+    margin: 0 0 8px; font-size: 11px; font-weight: 800; letter-spacing: 0.22em;
+    color: var(--accent); text-transform: uppercase;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #manifest-panel h2::after, #log-panel h2::after {
+    content: ""; flex: 1; height: 1px;
+    background: linear-gradient(90deg, rgba(127,212,255,0.45), transparent);
+  }
+  #manifest-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  #manifest-list li {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    color: #c9d6f2; padding: 3.5px 0;
+  }
+  #manifest-list li + li { border-top: 1px solid rgba(255,255,255,0.055); }
+  #manifest-list li .dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 7px; vertical-align: -1px;
+    box-shadow: 0 0 6px rgba(255,255,255,0.35), inset -2px -2px 3px rgba(0,0,0,0.45);
+  }
+  #manifest-list li.done { color: var(--good); }
+  #manifest-list li .dist { font-size: 11.5px; font-variant-numeric: tabular-nums; color: #7e93ba; }
+  #manifest-list li.done .dist { color: var(--good); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
 
-  /* Bottom hints */
+  /* Docked upgrade shop, bottom centre */
+  #upgrade-panel {
+    position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid rgba(143, 227, 168, 0.55); border-radius: 16px;
+    padding: 12px 20px; z-index: 6; font-size: 13.5px; line-height: 1.7;
+    box-shadow: 0 10px 32px rgba(0,0,0,0.45), 0 0 28px rgba(143, 227, 168, 0.16);
+    backdrop-filter: blur(10px); white-space: nowrap;
+  }
+  #upgrade-panel h2 { margin: 0 0 5px; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; color: var(--good); text-transform: uppercase; text-align: center; }
+  #upgrade-panel .row { color: var(--muted); }
+  #upgrade-panel .row.afford { color: var(--text); }
+  #upgrade-panel .row b { color: #fff; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3); border-bottom-width: 2px; border-radius: 5px; padding: 0 7px; margin-right: 7px; }
+
+  /* Discovery card: a find lands */
+  #discovery {
+    position: fixed; top: 29%; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(165deg, rgba(20, 42, 78, 0.94), rgba(8, 14, 30, 0.94));
+    border: 1px solid var(--accent); border-top: 3px solid var(--accent);
+    border-radius: 18px; padding: 18px 38px 16px; z-index: 7; text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.55), 0 0 46px rgba(127, 212, 255, 0.35);
+    backdrop-filter: blur(10px); max-width: min(560px, 88vw);
+  }
+  #discovery .kicker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.34em; color: var(--accent); text-transform: uppercase; }
+  #discovery .name { font-size: 34px; font-weight: 800; color: #fff; letter-spacing: 0.03em; margin: 3px 0 2px; text-shadow: 0 2px 14px rgba(127,212,255,0.45); }
+  #discovery .detail { font-size: 13.5px; line-height: 1.5; color: #b9cbe8; }
+  #discovery .reward {
+    display: inline-block; margin-top: 9px; padding: 3px 14px; border-radius: 999px;
+    background: rgba(143, 227, 168, 0.14); border: 1px solid rgba(143, 227, 168, 0.45);
+    font-size: 14.5px; color: var(--good); font-weight: 800;
+  }
+
+  /* Captain's log, right: newest bright, older entries fade away */
+  #log-panel {
+    position: fixed; top: 96px; right: 14px; width: 318px; max-height: 48vh;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 16px; padding: 12px 14px 9px; overflow: hidden; z-index: 5;
+    backdrop-filter: blur(10px); box-shadow: var(--panel-shadow);
+    -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent);
+    mask-image: linear-gradient(180deg, #000 82%, transparent);
+  }
+  #log-list { list-style: none; margin: 0; padding: 0; font-size: 12.8px; line-height: 1.5; }
+  #log-list li { padding: 4.5px 0; color: #d7e2f7; overflow-wrap: break-word; }
+  #log-list li + li { border-top: 1px solid rgba(255,255,255,0.06); }
+  #log-list li:nth-child(n+4) { opacity: 0.72; }
+  #log-list li:nth-child(n+7) { opacity: 0.45; }
+  .log-time {
+    color: var(--accent); font-size: 11px; font-weight: 700;
+    font-variant-numeric: tabular-nums; margin-right: 7px;
+    background: rgba(127,212,255,0.12); border-radius: 4px; padding: 1px 5px;
+  }
+
+  /* Bottom hints + mute */
   #hud-bottom {
-    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-    font-size: 13px; color: var(--muted); background: var(--panel);
-    border: 1px solid var(--panel-border); border-radius: 8px; padding: 6px 14px; z-index: 5;
-    white-space: nowrap;
+    position: fixed; bottom: 13px; left: 50%; transform: translateX(-50%);
+    font-size: 12.5px; color: var(--muted); background: rgba(7, 12, 26, 0.62);
+    border: 1px solid rgba(127, 212, 255, 0.24); border-radius: 999px;
+    padding: 6px 18px; z-index: 5; white-space: nowrap;
+    backdrop-filter: blur(8px); box-shadow: var(--panel-shadow);
   }
-  #hud-bottom b { color: var(--text); }
-
+  #hud-bottom b { color: #fff; font-weight: 700; }
   #mute-button {
-    position: fixed; bottom: 12px; right: 12px; z-index: 6;
-    background: var(--panel); color: var(--text); border: 1px solid var(--panel-border);
-    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+    position: fixed; bottom: 13px; right: 14px; z-index: 6;
+    background: rgba(7, 12, 26, 0.62); color: var(--text);
+    border: 1px solid rgba(127, 212, 255, 0.3); border-radius: 999px;
+    padding: 7px 14px; font-size: 12.5px; cursor: pointer; backdrop-filter: blur(8px);
   }
-  #mute-button:hover { border-color: var(--accent); }
+  #mute-button:hover { border-color: var(--accent); color: #fff; }
 
   /* Centre banner + toast */
   #banner {
-    position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
-    background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
-    padding: 10px 20px; font-size: 16px; z-index: 6; text-align: center;
-    box-shadow: 0 0 24px rgba(127, 212, 255, 0.25);
+    position: fixed; top: 21%; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--accent); border-radius: 999px;
+    padding: 10px 26px; font-size: 15.5px; font-weight: 650; z-index: 6; text-align: center;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.5), 0 0 26px rgba(127, 212, 255, 0.28);
+    backdrop-filter: blur(10px); white-space: nowrap;
   }
   #toast {
-    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
-    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px;
-    padding: 8px 16px; font-size: 14px; z-index: 6;
+    position: fixed; bottom: 62px; left: 50%; transform: translateX(-50%);
+    background: rgba(7, 12, 26, 0.78); border: 1px solid rgba(127, 212, 255, 0.35);
+    border-radius: 999px; padding: 8px 20px; font-size: 13.5px; font-weight: 600; z-index: 6;
+    backdrop-filter: blur(8px); box-shadow: var(--panel-shadow); white-space: nowrap;
   }
 
   /* Full-screen overlays */
   .overlay {
     position: fixed; inset: 0; z-index: 10; display: flex;
     align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at center, rgba(5, 7, 15, 0.25) 0%, rgba(5, 7, 15, 0.78) 100%);
+    background: radial-gradient(ellipse at center, rgba(5, 7, 15, 0.22) 0%, rgba(5, 7, 15, 0.8) 100%);
   }
   .card {
-    max-width: 620px; margin: 16px; padding: 32px 36px; text-align: center;
-    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px;
-    backdrop-filter: blur(6px);
+    max-width: 630px; margin: 16px; padding: 36px 42px 30px; text-align: center;
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 20px;
+    backdrop-filter: blur(12px); box-shadow: 0 24px 70px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.1);
   }
-  .card h1 { margin: 0 0 4px; font-size: 42px; letter-spacing: 0.06em; color: #fff; }
+  .card h1 { margin: 0 0 6px; font-size: 44px; font-weight: 850; letter-spacing: 0.05em; color: #fff; text-shadow: 0 3px 22px rgba(127,212,255,0.4); }
   .card h1 .star { color: var(--accent); }
-  .card .tagline { color: var(--accent); font-size: 15px; letter-spacing: 0.18em; text-transform: uppercase; margin: 0 0 18px; }
-  .card p { font-size: 15px; line-height: 1.6; color: var(--text); margin: 10px 0; }
+  .card .tagline { color: var(--accent); font-size: 14px; font-weight: 750; letter-spacing: 0.26em; text-transform: uppercase; margin: 0 0 20px; }
+  .card p { font-size: 15px; line-height: 1.65; color: var(--text); margin: 10px 0; }
   .card p.muted { color: var(--muted); font-size: 13.5px; }
-  .card .controls { font-size: 14px; line-height: 1.9; margin: 16px 0; }
-  .card .controls b { color: #fff; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; padding: 1px 7px; font-weight: 600; }
+  .card .controls { font-size: 13.5px; line-height: 2; margin: 18px 0 4px; color: var(--muted); }
+  .card .controls b { color: #fff; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.28); border-bottom-width: 2px; border-radius: 5px; padding: 1px 8px; font-weight: 700; }
   .big-button {
-    margin-top: 14px; padding: 12px 34px; font-size: 17px; font-weight: 700; letter-spacing: 0.04em;
-    color: #04101f; background: var(--accent); border: 0; border-radius: 10px; cursor: pointer;
+    margin-top: 16px; padding: 13px 38px; font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
+    color: #04101f; background: linear-gradient(180deg, #a5e2ff, #5db9ec); border: 0; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 8px 26px rgba(93, 185, 236, 0.45);
   }
-  .big-button:hover { background: #a5e2ff; }
+  .big-button:hover { background: linear-gradient(180deg, #c4ecff, #7ccbf5); }
   .ghost-button {
-    margin-top: 14px; margin-left: 10px; padding: 12px 22px; font-size: 15px;
+    margin-top: 16px; margin-left: 10px; padding: 13px 24px; font-size: 15px; font-weight: 650;
     color: var(--text); background: transparent; border: 1px solid var(--panel-border);
-    border-radius: 10px; cursor: pointer;
+    border-radius: 999px; cursor: pointer;
   }
-  .ghost-button:hover { border-color: var(--accent); }
+  .ghost-button:hover { border-color: var(--accent); color: #fff; }
   #end-stats {
-    display: flex; gap: 22px; justify-content: center; margin: 18px 0 4px; flex-wrap: wrap;
+    display: flex; gap: 14px; justify-content: center; margin: 20px 0 4px; flex-wrap: wrap;
   }
-  #end-stats div { display: flex; flex-direction: column; }
-  #end-stats b { font-size: 26px; color: #fff; font-variant-numeric: tabular-nums; }
-  #end-stats span { font-size: 12px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-  @media (max-width: 760px) {
-    #log-panel { display: none; }
-    #hud-top { gap: 10px; font-size: 12px; padding: 6px 10px; }
-    .bar { width: 56px; }
-    .card h1 { font-size: 30px; }
+  #end-stats div {
+    display: flex; flex-direction: column; min-width: 104px; padding: 10px 12px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
   }
+  #end-stats b { font-size: 27px; color: #fff; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Astra Surveyor: pilot a survey ship through the Veyra Reach, scan planets and anomalies, manage fuel and time"></canvas>
+<canvas id="game" aria-label="Astra Surveyor: pilot a survey ship through the Solar System, scan planets and anomalies, manage fuel and time"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 
 <div id="hud-top">
   <span class="stat"><span class="label">Fuel</span><span class="bar"><i id="hud-fuel-bar"></i></span> <b id="hud-fuel">100%</b></span>
   <span class="stat"><span class="label">Shield</span><span class="bar"><i id="hud-shield-bar"></i></span> <b id="hud-shield">100%</b></span>
   <span class="stat"><span class="label">Data</span> <b id="hud-data">0</b></span>
+  <span class="stat"><span class="label">Samples</span> <b id="hud-samples">0</b></span>
   <span class="stat"><span class="label">Credits</span> <b id="hud-credits">0</b></span>
   <span class="stat"><span class="label">Time</span> <b id="hud-time">10:00</b></span>
   <span class="stat"><span class="label">Surveyed</span> <b id="hud-surveyed">0 / 11</b></span>
 </div>
 <div id="hud-objective">Survey 11 sites to complete the mission</div>
 
+<div id="manifest-panel">
+  <h2>Survey Manifest</h2>
+  <ul id="manifest-list"></ul>
+</div>
+
 <div id="log-panel">
   <h2>Captain's Log</h2>
   <ul id="log-list"></ul>
 </div>
 
-<div id="hud-bottom"><b>WASD / arrows</b> thrust &nbsp;·&nbsp; <b>Click</b> set autopilot &nbsp;·&nbsp; <b>Space</b> brake &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; dock at <b>Meridian Gate</b> to refuel</div>
+<div id="hud-bottom"><b>WASD / arrows</b> thrust &nbsp;·&nbsp; <b>Click</b> set autopilot &nbsp;·&nbsp; <b>Space</b> brake &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; dock at <b>Gateway Station</b> to refuel</div>
 <button id="mute-button" type="button">🔊 Sound on</button>
 
 <div id="banner" class="hidden"><span id="banner-text"></span></div>
 <div id="toast" class="hidden"></div>
+<div id="discovery" class="hidden">
+  <div class="kicker">✦ Discovery charted ✦</div>
+  <div class="name" id="discovery-name"></div>
+  <div class="detail" id="discovery-detail"></div>
+  <div class="reward" id="discovery-reward"></div>
+</div>
+<div id="upgrade-panel" class="hidden">
+  <h2>⚙ Gateway Station Outfitters — press 1 · 2 · 3</h2>
+  <div id="upgrade-rows"></div>
+</div>
 
 <div id="screen-title" class="overlay">
   <div class="card">
     <h1>ASTRA <span class="star">✦</span> SURVEYOR</h1>
-    <p class="tagline">Chart the Veyra Reach</p>
-    <p>One ship. Eight worlds. Three mysteries. Ten minutes of fuel and nerve.
-       Fly out from Meridian Gate, scan every planet and anomaly in the Reach,
+    <p class="tagline">Chart the Solar System</p>
+    <p>One ship. Eight planets. Ceres, Pluto and Halley's Comet. Ten minutes of fuel and nerve.
+       Fly out from Gateway Station, scan every planet from Mercury to Neptune, plus Ceres, Pluto and Halley's Comet,
        and bring the chart home before the mission clock runs out.</p>
     <p class="muted">Fuel burns when you thrust. Hazards chew your shield. The station
-       refuels you and buys your samples — but every detour costs time.</p>
+       refuels you, buys your samples and sells upgrades — but every detour costs
+       time, and the Solar System throws distress beacons and solar flares at the unwary.</p>
     <div class="controls">
       <b>W A S D</b> / <b>← ↑ ↓ →</b> thrust &nbsp; <b>Click</b> autopilot &nbsp; <b>Space</b> brake<br>
       Fly close to a world to scan it &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; <b>M</b> mute

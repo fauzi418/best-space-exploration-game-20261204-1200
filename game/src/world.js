@@ -1,5 +1,6 @@
-// Astra Surveyor — the world: one star, eight orbiting planets, three
-// anomalies, an asteroid belt, and Meridian Gate station where the surveyor
+// Astra Surveyor — the world: our Solar System. The Sun, eight orbiting
+// planets, Ceres in the asteroid belt between Mars and Jupiter, Pluto,
+// Halley's Comet, and Gateway Station in Earth orbit, where the surveyor
 // starts, refuels and sells samples.
 import { ANOMALIES, CONFIG, PLANETS } from './config.js';
 import { mulberry32 } from './random.js';
@@ -15,7 +16,7 @@ export function createWorld(seed) {
     direction: 1,
     surveyed: false,
     index: i,
-    moons: def.name === 'Thistledown' ? 2 : random() < 0.5 ? 1 : 0,
+    moons: def.moons || 0,
   }));
 
   const anomalies = ANOMALIES.map((def) => ({
@@ -24,11 +25,11 @@ export function createWorld(seed) {
     pulse: random() * Math.PI * 2,
   }));
 
-  // The belt: drifting rocks between Ferrum and Nyx.
+  // The asteroid belt: drifting rocks between Mars and Jupiter.
   const asteroids = [];
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 240; i++) {
     const angle = random() * Math.PI * 2;
-    const radius = 3100 + random() * 700;
+    const radius = 1640 + random() * 320;
     asteroids.push({
       x: Math.cos(angle) * radius,
       y: Math.sin(angle) * radius,
@@ -42,26 +43,29 @@ export function createWorld(seed) {
   }
 
   // Background stars in three parallax layers, fixed in world space.
+  // Tints run blue-white to amber, the way a real sky does.
+  const tints = ['#ffffff', '#cdd8ff', '#ffe9c4', '#bfe0ff', '#ffd9d9'];
   const stars = [];
   for (let layer = 0; layer < 3; layer++) {
-    for (let i = 0; i < 260 - layer * 60; i++) {
+    for (let i = 0; i < 520 - layer * 110; i++) {
       const angle = random() * Math.PI * 2;
-      const radius = Math.sqrt(random()) * (CONFIG.worldRadius + 800);
+      const radius = Math.sqrt(random()) * (CONFIG.worldRadius + 900);
       stars.push({
         x: Math.cos(angle) * radius,
         y: Math.sin(angle) * radius,
-        r: 0.6 + random() * (1.6 - layer * 0.4),
+        r: 0.5 + random() * (2.1 - layer * 0.5),
         twinkle: random() * Math.PI * 2,
+        tint: tints[Math.floor(random() * tints.length)],
         layer,
       });
     }
   }
 
   const station = {
-    name: 'Meridian Gate',
-    type: 'Home station',
-    x: 420,
-    y: 260,
+    name: 'Gateway Station',
+    type: 'Earth-orbit station',
+    x: 792,
+    y: 792,
     radius: 26,
     surveyed: true, // home is already known; it is not a survey target
   };
@@ -85,9 +89,9 @@ export function updateWorld(world, dt) {
     rock.rot += rock.spin * dt;
     // Rocks that drift out of the belt loop back in on the far side.
     const dist = Math.hypot(rock.x, rock.y);
-    if (dist > CONFIG.worldRadius + 300 || dist < 2800) {
+    if (dist > 2050 || dist < 1560) {
       const angle = Math.atan2(rock.y, rock.x) + Math.PI;
-      const radius = 3100 + ((rock.r * 37) % 700);
+      const radius = 1640 + ((rock.r * 37) % 320);
       rock.x = Math.cos(angle) * radius;
       rock.y = Math.sin(angle) * radius;
     }

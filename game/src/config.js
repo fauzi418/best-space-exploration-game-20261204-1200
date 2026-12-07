@@ -38,23 +38,28 @@ export const CONFIG = {
   },
 };
 
-// The bodies of the Veyra Reach system. Original names, original worlds.
-// orbitRadius: distance from the star. size: drawn radius. hazard: what it
+// Our own Solar System, drawn the way NASA photographs it: cratered grey
+// Mercury, cream-clouded Venus, blue Earth, rust-red Mars, banded Jupiter
+// with its Great Red Spot, golden ringed Saturn, pale cyan Uranus and
+// deep-blue Neptune — plus Ceres in the asteroid belt, Pluto with its
+// bright heart, and Halley's Comet. Every surface is painted in canvas;
+// no NASA imagery is used.
+// orbitRadius: distance from the Sun. size: drawn radius. hazard: what it
 // costs to linger close ('' means safe). blurb: what the log says on survey.
 export const PLANETS = [
-  { name: 'Cinder', type: 'Lava world', orbitRadius: 620, size: 34, color: '#e2583e', atmosphere: '#ff9a3c', speed: 0.021, hazard: 'heat', hazardDrain: 6, blurb: 'Rivers of molten rock under a sulphur sky. Heat shields held.' },
-  { name: 'Verdant', type: 'Ocean world', orbitRadius: 980, size: 46, color: '#2e9e6b', atmosphere: '#7fe0b2', speed: 0.016, hazard: '', hazardDrain: 0, blurb: 'Endless teal seas. Biosigns flicker in the shallows.' },
-  { name: 'Dustfall', type: 'Desert world', orbitRadius: 1380, size: 40, color: '#d9a05b', atmosphere: '#f2d09a', speed: 0.012, hazard: 'storm', hazardDrain: 4, blurb: 'Dune seas and glass storms. Ancient riverbeds, long dry.' },
-  { name: 'Glaciem', type: 'Ice world', orbitRadius: 1820, size: 42, color: '#bfe6f5', atmosphere: '#e8f7ff', speed: 0.0095, hazard: '', hazardDrain: 0, blurb: 'Frozen methane lakes. Something glints under the ice.' },
-  { name: 'Thistledown', type: 'Ringed giant', orbitRadius: 2340, size: 78, color: '#c98f5f', atmosphere: '#e8c39a', speed: 0.0075, hazard: '', hazardDrain: 0, blurb: 'A giant wearing a crown of ice and stone. Rings sing on the radio.' },
-  { name: 'Ferrum', type: 'Metal world', orbitRadius: 2920, size: 36, color: '#9aa3ad', atmosphere: '#d7dde3', speed: 0.006, hazard: 'radiation', hazardDrain: 5, blurb: 'A stripped iron core, rich in ore. Radiation hums in the dark.' },
-  { name: 'Hollow', type: 'Asteroid field', orbitRadius: 3480, size: 30, color: '#8a7a68', atmosphere: '#b8a88f', speed: 0.005, hazard: 'debris', hazardDrain: 3, blurb: 'A shattered moon, still falling apart. Ore everywhere, if you dare.' },
-  { name: 'Nyx', type: 'Dark world', orbitRadius: 4120, size: 44, color: '#5b5f8a', atmosphere: '#8f93c9', speed: 0.004, hazard: '', hazardDrain: 0, blurb: 'A world that never sees its sun. Quiet. Too quiet.' },
+  { name: 'Mercury', type: 'Cratered iron world', orbitRadius: 620, size: 27, color: '#9c8e84', atmosphere: '#cbb9a6', speed: 0.024, moons: 0, hazard: 'solar heat', hazardDrain: 6, blurb: 'A grey, cratered iron ball baking beside the Sun. Caloris Basin confirmed.' },
+  { name: 'Venus', type: 'Acid-cloud world', orbitRadius: 860, size: 41, color: '#e0b96f', atmosphere: '#f7e3ae', speed: 0.018, moons: 0, hazard: 'acid rain', hazardDrain: 4, blurb: 'Cream sulphuric clouds hide a crushing, furnace-hot surface.' },
+  { name: 'Earth', type: 'Ocean world · home', orbitRadius: 1120, size: 43, color: '#2a6fd4', atmosphere: '#8fd8ff', speed: 0.014, moons: 1, hazard: '', hazardDrain: 0, blurb: 'Blue oceans, green continents, white weather. Home never looked better.' },
+  { name: 'Mars', type: 'Rust-red desert', orbitRadius: 1420, size: 34, color: '#c1552e', atmosphere: '#f0b088', speed: 0.011, moons: 1, hazard: 'dust storm', hazardDrain: 3, blurb: 'Rust deserts, white polar caps, and Olympus Mons — tallest volcano known.' },
+  { name: 'Jupiter', type: 'Banded gas giant', orbitRadius: 2080, size: 90, color: '#c8a06a', atmosphere: '#ecd9ae', speed: 0.007, moons: 4, hazard: 'radiation belt', hazardDrain: 4, blurb: 'Cream and rust bands. The Great Red Spot storm outlives empires.' },
+  { name: 'Saturn', type: 'Ringed gas giant', orbitRadius: 2680, size: 78, color: '#c39a52', atmosphere: '#f4e6bc', speed: 0.0055, moons: 2, hazard: '', hazardDrain: 0, blurb: 'Pale gold giant wearing rings of shining ice, wide as worlds.' },
+  { name: 'Uranus', type: 'Tilted ice giant', orbitRadius: 3280, size: 54, color: '#9fd8dd', atmosphere: '#d2f4f2', speed: 0.0042, moons: 2, hazard: '', hazardDrain: 0, blurb: 'Pale cyan and tipped on its side, rolling around the Sun.' },
+  { name: 'Neptune', type: 'Deep-blue ice giant', orbitRadius: 3860, size: 52, color: '#2f5fd0', atmosphere: '#7fa8ff', speed: 0.0034, moons: 1, hazard: 'supersonic wind', hazardDrain: 3, blurb: 'Deep blue, dark storms, and the fastest winds in the Solar System.' },
 ];
 
-// Free-floating points of interest beyond the planets.
+// The three extra survey sites that complete the chart.
 export const ANOMALIES = [
-  { name: 'Derelict Kestrel', type: 'Derelict ship', x: 1500, y: -1900, blurb: 'A lost survey ship, adrift for decades. Her logs are intact.' },
-  { name: 'Comet Veyra-9', type: 'Comet', x: -2600, y: 2400, blurb: 'A dirty snowball from the deep dark, trailing blue fire.' },
-  { name: 'The Whisper', type: 'Signal source', x: 3300, y: 1500, blurb: 'A repeating signal in no known language. It counts down.' },
+  { name: 'Ceres', type: 'Dwarf planet · asteroid belt', x: 1240, y: -1280, color: '#b0a294', blurb: 'Largest rock in the asteroid belt, bright salt spots shining.' },
+  { name: 'Pluto', type: 'Dwarf planet · Kuiper belt', x: -3550, y: 2550, color: '#d9b48f', blurb: 'A tan dwarf world with a bright heart of nitrogen ice.' },
+  { name: "Halley's Comet", type: 'Comet', x: 2850, y: -2350, color: '#bfefff', blurb: 'The famous visitor, trailing blue ion fire away from the Sun.' },
 ];
